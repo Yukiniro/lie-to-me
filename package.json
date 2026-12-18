@@ -1,0 +1,41 @@
+{
+  "name": "lie-to-me",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "start": "electron .",
+    "build": "vite build && node scripts/prepare-sites-build.mjs",
+    "preview": "vite preview",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "lint": "oxlint --deny-warnings .",
+    "check": "npm run format:check && npm run lint",
+    "test:sites": "node --test tests/sites-worker.test.mjs",
+    "test:integration": "node --test tests/*.test.js",
+    "test:e2e": "electron . --integration",
+    "test": "npm run build && npm run test:sites && npm run test:integration && npm run test:e2e",
+    "verify": "npm run check && npm test",
+    "package": "npm run build && node scripts/package.mjs",
+    "package:source": "node scripts/source.mjs"
+  },
+  "dependencies": {
+    "@fix-webm-duration/fix": "^1.0.1",
+    "@mediapipe/tasks-vision": "^1.4.0",
+    "@phosphor-icons/react": "^2.1.10",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "sherpa-onnx-node": "^2.0.4"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "5.0.4",
+    "electron": "^43.0.0",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "rcedit": "^5.0.2",
+    "vite": "6.4.6"
+  },
+  "productName": "Lie to Me",
+  "main": "desktop/main.cjs"
+}

@@ -1,0 +1,56 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "react", "unicorn", "oxc", "import"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "no-unused-vars": "error",
+    "no-undef": "error",
+    "no-shadow": "error",
+    "no-var": "error",
+    "eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "import/no-cycle": "error",
+    "import/no-duplicates": "error"
+  },
+  "env": {
+    "es2024": true
+  },
+  "overrides": [
+    {
+      "files": ["src/**", "worker/**", "desktop/bridge.cjs"],
+      "env": {
+        "browser": true
+      }
+    },
+    {
+      "files": ["desktop/**", "scripts/**", "tests/**", "vite.config.mjs"],
+      "env": {
+        "node": true
+      }
+    },
+    {
+      "files": ["public/pcm.js"],
+      "globals": {
+        "AudioWorkletProcessor": "readonly",
+        "registerProcessor": "readonly"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "dist/**",
+    "release/**",
+    "tests/runtime/**",
+    "public/wasm/**",
+    "models/**",
+    "node_modules/**"
+  ]
+}

@@ -1,0 +1,37 @@
+# 验证流程
+
+在 Windows x64 项目根目录执行 `npm ci` 和 `npm run verify`。系统需要可供 Windows PowerShell 调用的 zh-CN 语音。默认测试使用本机题库。首次运行若本机未缓存 Electron，测试将下载对应版本的程序。
+
+| 顺序 | 命令                       | 检查内容                                                 |
+| ---- | -------------------------- | -------------------------------------------------------- |
+| 1    | `npm run format:check`     | Oxfmt 检查格式，不改文件                                 |
+| 2    | `npm run lint`             | Oxlint 检查未定义变量、模块循环依赖和 React Hooks 等问题 |
+| 3    | `npm run build`            | 生成前端资源、Sites 服务入口和配置                       |
+| 4    | `npm run test:sites`       | 检查 Sites 请求处理                                      |
+| 5    | `npm run test:integration` | 检查阶段边界、缺失数据、追问去重、分块写入和重新读取     |
+| 6    | `npm run test:e2e`         | 在隐藏的 Electron 窗口运行语音访谈与回放                 |
+
+`npm run check` 执行前两步，`npm test` 执行后四步。格式配置见 [.oxfmtrc.json](../.oxfmtrc.json)，规则与运行环境见 [.oxlintrc.json](../.oxlintrc.json)。格式化跳过固定的 Sites 文件。两项检查都排除依赖、模型、第三方 WASM、构建产物和测试运行数据。
+
+## 端到端测试
+
+[测试入口](../tests/environment.cjs) 将 [固定图像视频和合成语音](../tests/input/) 接入 Chromium 虚拟设备，使用应用实际的语音合成、转写、面部分析和录制流程。测试数据写入 `tests/runtime/`，与用户录像分开。
+
+通过条件包括识别出首轮回答中的「装睡」、本机题库据此追问、暂停时计时不变、录像可解码、可按题目定位、可变速、可从历史重新打开。本机测试让同一段合成语音循环播放，检查第二次回答和下一道不重复的追问。首轮有效样本数除以第二题开始前的录制秒数须大于 12。检查失败时查看 `tests/runtime/error.png` 和终端输出。
+
+## 可选的 Codex 验证
+
+完成构建并登录 Codex CLI 后，在新 PowerShell 窗口执行以下命令。该测试会发送测试问答文本和动作摘要。
+
+```powershell
+$env:TEST_CODEX = "1"
+try { npm run test:e2e } finally { Remove-Item Env:TEST_CODEX }
+```
+
+Codex 测试在第一轮回答、第二题生成后结束录制，检查第二题来源、复盘生成和历史记录回读。应用的内容安全策略会拦截 MediaPipe 向外部发送运行日志的请求。
+
+## 界面与设备
+
+对照[选定设计稿](../tests/input/reference.png)检查 `tests/runtime/live.png` 和 `small.png`。在 1487 × 1058 和 900 × 630 窗口下，确认问题、圆形取景框、计时器和控制按钮完整可见。
+
+真实摄像头、麦克风和扬声器需要单独验证。预览时确认镜像方向，回答时检查回声和断句，播放录像时核对音画同步与动作峰值位置。
