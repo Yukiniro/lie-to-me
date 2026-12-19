@@ -11,7 +11,8 @@
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint --deny-warnings .",
-    "check": "npm run format:check && npm run lint",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run format:check && npm run lint && npm run typecheck",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "test:integration": "node --test tests/*.test.js",
     "test:e2e": "electron . --integration",
@@ -29,11 +30,14 @@
     "sherpa-onnx-node": "^2.0.4"
   },
   "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "5.0.4",
     "electron": "^43.0.0",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
     "rcedit": "^5.0.2",
+    "typescript": "^7.1.2",
     "vite": "6.4.6"
   },
   "productName": "Lie to Me",

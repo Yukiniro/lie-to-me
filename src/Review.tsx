@@ -1,10 +1,13 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { FolderOpen, Trash } from "@phosphor-icons/react";
 import { fixWebmDuration } from "@fix-webm-duration/fix";
-import { brief, features, stages } from "./turn.js";
-import { Icon, stamp, formatDate } from "./presentation.jsx";
-const api = window.interview;
-function ActionTable({ turn, seek }) {
+import { brief, features, stages } from "./turn";
+import { Icon, stamp, formatDate } from "./presentation";
+import type { Recording, Turn } from "./types";
+import "./interview-bridge";
+
+const api = window.interview!;
+function ActionTable({ turn, seek }: { turn: Turn; seek: (ms: number) => void }) {
   const { 阶段动作系数均值: stats, 峰值: top } = useMemo(() => brief(turn), [turn]);
   return (
     <table>
@@ -13,7 +16,7 @@ function ActionTable({ turn, seek }) {
           <th>动作均值</th>
           {stages.map(({ name, start }) => (
             <th key={name}>
-              <button disabled={turn[start] == null} onClick={() => seek(turn[start])}>
+              <button disabled={turn[start] == null} onClick={() => seek(turn[start]!)}>
                 {name}
               </button>
             </th>
@@ -47,8 +50,16 @@ function ActionTable({ turn, seek }) {
     </table>
   );
 }
-export function Review({ data, home, fresh }) {
-  const player = useRef();
+export function Review({
+  data,
+  home,
+  fresh,
+}: {
+  data: Recording;
+  home: () => void;
+  fresh?: boolean;
+}) {
+  const player = useRef<HTMLVideoElement | null>(null);
   const [active, setActive] = useState(0);
   const [url, setUrl] = useState("");
   const [summary, setSummary] = useState(data.summary);
@@ -57,7 +68,7 @@ export function Review({ data, home, fresh }) {
   const turn = data.turns[active];
   useEffect(() => {
     let alive = true,
-      object;
+      object: string | undefined;
     const file = "/recordings/" + data.id + ".webm";
     async function open() {
       try {
@@ -93,10 +104,10 @@ export function Review({ data, home, fresh }) {
       setBusy(false);
     }
   }
-  function seek(at, i) {
+  function seek(at: number, i: number) {
     setActive(i);
-    player.current.currentTime = at / 1000;
-    player.current.play().catch(() => {});
+    player.current!.currentTime = at / 1000;
+    player.current!.play().catch(() => {});
   }
   const [speed, setSpeed] = useState(1);
   return (
@@ -129,7 +140,7 @@ export function Review({ data, home, fresh }) {
           <video
             preload="auto"
             onLoadedMetadata={(e) => {
-              e.target.currentTime = 0.3;
+              e.currentTarget.currentTime = 0.3;
             }}
             ref={player}
             controls
@@ -138,7 +149,7 @@ export function Review({ data, home, fresh }) {
               setActive(
                 Math.max(
                   0,
-                  data.turns.findLastIndex((t) => t.at <= e.target.currentTime * 1000),
+                  data.turns.findLastIndex((t) => t.at <= e.currentTarget.currentTime * 1000),
                 ),
               )
             }
@@ -151,7 +162,7 @@ export function Review({ data, home, fresh }) {
                     key={n}
                     aria-pressed={n === speed}
                     onClick={() => {
-                      player.current.playbackRate = n;
+                      player.current!.playbackRate = n;
                       setSpeed(n);
                     }}
                   >
