@@ -98,7 +98,7 @@ export interface ReadinessResult {
 
 export interface InterviewInvokeMap {
   cancel: { args: []; result: void };
-  prepare: { args: [enabled: boolean]; result: void };
+  prepare: { args: [enabled: boolean]; result: boolean };
   ready: { args: []; result: ReadinessResult };
   speak: { args: [text: string]; result: Uint8Array };
   samples: { args: [samples: Float32Array]; result: SampleResult };

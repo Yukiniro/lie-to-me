@@ -73,12 +73,20 @@ async function connect() {
 bind("ready", (): Promise<ReadinessResult> => inspectReadiness());
 bind("prepare", async (enabled) => {
   disconnect();
-  assistant = enabled === true;
   const readiness = await inspectReadiness();
   if (!readiness.ok) throw Error(readiness.issues.map((issue) => issue.message).join(" "));
-  if (assistant) client = await connect();
+  if (enabled === true) {
+    try {
+      client = await connect();
+      assistant = true;
+    } catch {
+      client = null;
+      assistant = false;
+    }
+  }
   recognizer ??= await voice();
   await recognizer.finish();
+  return assistant;
 });
 bind("speak", (text) => say(text));
 bind("samples", (samples) => recognizer!.input(samples));

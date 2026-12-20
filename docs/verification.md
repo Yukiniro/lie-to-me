@@ -2,16 +2,16 @@
 
 在项目根目录执行 `npm ci` 和 `npm run verify`。Windows 需要可供 PowerShell 调用的 zh-CN 语音，macOS 需要已启用的中文系统语音，Linux 需要 `espeak-ng` 及其中文语音。本地识别模型须通过 `git lfs pull` 拉取完整的 `models/model.int8.onnx`。默认测试使用本机题库。首次运行若本机未缓存 Electron，测试将下载对应版本的程序。
 
-| 顺序 | 命令                       | 检查内容                                                       |
-| ---- | -------------------------- | -------------------------------------------------------------- |
-| 1    | `npm run format:check`     | Oxfmt 检查格式，不改文件                                       |
-| 2    | `npm run lint`             | Oxlint 检查未定义变量、模块循环依赖和 React Hooks 等问题       |
-| 3    | `npm run typecheck`        | TypeScript 严格模式检查前端、共享契约与桌面端源码              |
-| 4    | `npm run build`            | 编译桌面端 CommonJS 产物，并生成前端资源、Sites 服务入口和配置 |
-| 5    | `npm run test:sites`       | 检查 Sites 请求处理                                            |
-| 6    | `npm run test:desktop`     | 检查自定义协议、录像编号、共享 IPC 契约与跨平台语音自检        |
-| 7    | `npm run test:integration` | 检查阶段边界、缺失数据、追问去重、分块写入和重新读取           |
-| 8    | `npm run test:e2e`         | 在隐藏的 Electron 窗口运行语音访谈与回放                       |
+| 顺序 | 命令                       | 检查内容                                                                 |
+| ---- | -------------------------- | ------------------------------------------------------------------------ |
+| 1    | `npm run format:check`     | Oxfmt 检查格式，不改文件                                                 |
+| 2    | `npm run lint`             | Oxlint 检查未定义变量、模块循环依赖和 React Hooks 等问题                 |
+| 3    | `npm run typecheck`        | TypeScript 严格模式检查前端、共享契约与桌面端源码                        |
+| 4    | `npm run build`            | 编译桌面端 CommonJS 产物，并生成前端资源、Sites 服务入口和配置           |
+| 5    | `npm run test:sites`       | 检查 Sites 请求处理                                                      |
+| 6    | `npm run test:desktop`     | 检查自定义协议、录像编号、共享 IPC 契约、Codex 发现/回退与跨平台语音自检 |
+| 7    | `npm run test:integration` | 检查阶段边界、缺失数据、追问去重、分块写入和重新读取                     |
+| 8    | `npm run test:e2e`         | 在隐藏的 Electron 窗口运行语音访谈与回放                                 |
 
 `npm run check` 执行前三步，`npm test` 执行后五步。格式配置见 [.oxfmtrc.json](../.oxfmtrc.json)，规则与运行环境见 [.oxlintrc.json](../.oxlintrc.json)。格式化跳过固定的 Sites 文件。两项检查都排除依赖、模型、第三方 WASM、构建产物和测试运行数据。
 
@@ -23,7 +23,7 @@
 
 ## 可选的 Codex 验证
 
-完成构建并登录 Codex CLI 后，在新 PowerShell 窗口执行以下命令。该测试会发送测试问答文本和动作摘要。
+完成构建并登录 Codex CLI 后执行以下命令。Windows 可在 PowerShell 中设置环境变量；macOS 与 Linux 使用同样的 `TEST_CODEX=1`。该测试会发送测试问答文本和动作摘要。
 
 ```powershell
 $env:TEST_CODEX = "1"
