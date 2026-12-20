@@ -3,6 +3,7 @@ import { FolderOpen, Trash } from "@phosphor-icons/react";
 import { fixWebmDuration } from "@fix-webm-duration/fix";
 import { brief, features, stages } from "./turn";
 import { Icon, stamp, formatDate } from "./presentation";
+import { revealActionLabel, trashConfirmText } from "./platform";
 import type { Recording, Turn } from "./types";
 import "./interview-bridge";
 
@@ -117,12 +118,12 @@ export function Review({
         <small>
           {formatDate(data.id)} · {stamp(data.duration)}
         </small>
-        <Icon label="打开所在文件夹" icon={FolderOpen} action={() => api.reveal(data.id)} />
+        <Icon label={revealActionLabel()} icon={FolderOpen} action={() => api.reveal(data.id)} />
         <Icon label="删除记录" icon={Trash} action={() => setRemove(true)} />
       </div>
       {remove && (
         <div className="confirm">
-          将录像与访谈记录移入回收站？
+          {trashConfirmText()}
           <button onClick={() => setRemove(false)}>取消</button>
           <button
             onClick={async () => {
