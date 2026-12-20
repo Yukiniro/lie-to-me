@@ -71,10 +71,18 @@ async function connect() {
 
 bind("prepare", async (enabled) => {
   disconnect();
-  assistant = enabled === true;
-  if (assistant) client = await connect();
+  if (enabled === true) {
+    try {
+      client = await connect();
+      assistant = true;
+    } catch {
+      client = null;
+      assistant = false;
+    }
+  }
   recognizer ??= await voice();
   await recognizer.finish();
+  return assistant;
 });
 bind("speak", say);
 bind("samples", (samples) => recognizer!.input(samples));

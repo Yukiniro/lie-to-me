@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
-import { existsSync } from "node:fs";
+import { accessSync, constants, existsSync, readdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
+import { createInterface } from "node:readline";
 
 interface RpcError {
   message?: string;
@@ -38,19 +39,182 @@ export interface CodexClient {
   close(): void;
 }
 
-export function executable() {
-  const folders = (process.env.PATH as string).split(path.delimiter).filter(path.isAbsolute);
-  const native =
-    "node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe";
-  return [
-    ...folders.map((p) => path.join(p, native)),
-    ...folders.map((p) => path.join(p, "codex.exe")),
-  ].find((p) => existsSync(p));
+export interface DiscoveryContext {
+  platform?: NodeJS.Platform;
+  arch?: string;
+  env?: NodeJS.ProcessEnv;
+  home?: string;
+  exists?: (file: string) => boolean;
+  list?: (dir: string) => string[];
 }
 
-export function connect(cwd: string): CodexClient {
-  const bin = executable();
-  if (!bin) throw Error("未找到 Codex");
+interface PlatformBinary {
+  pkg: string;
+  triple: string;
+  exe: string;
+}
+
+const PLATFORM_BINARIES: Record<string, PlatformBinary[]> = {
+  win32: [
+    { pkg: "@openai/codex-win32-x64", triple: "x86_64-pc-windows-msvc", exe: "codex.exe" },
+    { pkg: "@openai/codex-win32-arm64", triple: "aarch64-pc-windows-msvc", exe: "codex.exe" },
+  ],
+  darwin: [
+    { pkg: "@openai/codex-darwin-arm64", triple: "aarch64-apple-darwin", exe: "codex" },
+    { pkg: "@openai/codex-darwin-x64", triple: "x86_64-apple-darwin", exe: "codex" },
+  ],
+  linux: [
+    { pkg: "@openai/codex-linux-x64", triple: "x86_64-unknown-linux-musl", exe: "codex" },
+    { pkg: "@openai/codex-linux-arm64", triple: "aarch64-unknown-linux-musl", exe: "codex" },
+  ],
+};
+
+function pathApi(platform: NodeJS.Platform) {
+  return platform === "win32" ? path.win32 : path.posix;
+}
+
+function binariesFor(platform: NodeJS.Platform, arch: string) {
+  const list = PLATFORM_BINARIES[platform] ?? PLATFORM_BINARIES.linux;
+  const token = arch === "arm64" ? "arm64" : "x64";
+  return [
+    ...list.filter((item) => item.pkg.endsWith(token)),
+    ...list.filter((item) => !item.pkg.endsWith(token)),
+  ];
+}
+
+function vendorFiles(p: typeof path.win32, root: string, platform: NodeJS.Platform, arch: string) {
+  const files: string[] = [];
+  for (const { pkg, triple, exe } of binariesFor(platform, arch)) {
+    for (const base of [
+      p.join(root, pkg, "vendor", triple),
+      p.join(root, "@openai", "codex", "node_modules", pkg, "vendor", triple),
+      p.join(root, "@openai", "codex", "vendor", triple),
+    ]) {
+      files.push(p.join(base, "bin", exe), p.join(base, exe), p.join(base, "codex", exe));
+    }
+  }
+  return files;
+}
+
+function moduleRoots(p: typeof path.win32, dir: string) {
+  return [
+    p.join(dir, "node_modules"),
+    p.join(dir, "lib", "node_modules"),
+    p.join(dir, "..", "node_modules"),
+    p.join(dir, "..", "lib", "node_modules"),
+  ];
+}
+
+function pushUnique(list: string[], value: string | undefined) {
+  if (value && !list.includes(value)) list.push(value);
+}
+
+function commonBins(
+  p: typeof path.win32,
+  platform: NodeJS.Platform,
+  env: NodeJS.ProcessEnv,
+  home: string,
+) {
+  const dirs: string[] = [];
+  if (platform === "win32") {
+    pushUnique(dirs, env.APPDATA && p.join(env.APPDATA, "npm"));
+    pushUnique(dirs, env.LOCALAPPDATA && p.join(env.LOCALAPPDATA, "pnpm"));
+    pushUnique(dirs, env.LOCALAPPDATA && p.join(env.LOCALAPPDATA, "npm"));
+    pushUnique(dirs, home && p.join(home, "AppData", "Roaming", "npm"));
+    pushUnique(dirs, home && p.join(home, "AppData", "Local", "pnpm"));
+    pushUnique(dirs, home && p.join(home, ".local", "bin"));
+  } else if (platform === "darwin") {
+    pushUnique(dirs, "/opt/homebrew/bin");
+    pushUnique(dirs, "/usr/local/bin");
+    pushUnique(dirs, "/usr/bin");
+    pushUnique(dirs, home && p.join(home, ".npm-global", "bin"));
+    pushUnique(dirs, home && p.join(home, ".local", "bin"));
+    pushUnique(dirs, home && p.join(home, "Library", "pnpm"));
+    pushUnique(dirs, home && p.join(home, ".local", "share", "pnpm"));
+  } else {
+    pushUnique(dirs, "/usr/local/bin");
+    pushUnique(dirs, "/usr/bin");
+    pushUnique(dirs, "/home/linuxbrew/.linuxbrew/bin");
+    pushUnique(dirs, home && p.join(home, ".npm-global", "bin"));
+    pushUnique(dirs, home && p.join(home, ".local", "bin"));
+    pushUnique(dirs, home && p.join(home, ".local", "share", "pnpm"));
+    pushUnique(dirs, home && p.join(home, ".linuxbrew", "bin"));
+  }
+  pushUnique(dirs, env.npm_config_prefix);
+  pushUnique(dirs, env.PNPM_HOME);
+  pushUnique(dirs, env.NVM_BIN);
+  return dirs;
+}
+
+function nvmBins(
+  p: typeof path.win32,
+  home: string,
+  list: (dir: string) => string[],
+  exists: (file: string) => boolean,
+) {
+  const root = home && p.join(home, ".nvm", "versions", "node");
+  if (!root || !exists(root)) return [];
+  try {
+    return list(root).map((name) => p.join(root, name, "bin"));
+  } catch {
+    return [];
+  }
+}
+
+export function candidates(ctx: DiscoveryContext = {}) {
+  const platform = ctx.platform ?? process.platform;
+  const arch = ctx.arch ?? process.arch;
+  const env = ctx.env ?? process.env;
+  const home = ctx.home ?? homedir();
+  const exists = ctx.exists ?? existsSync;
+  const list = ctx.list ?? ((dir: string) => readdirSync(dir));
+  const p = pathApi(platform);
+  const exe = platform === "win32" ? "codex.exe" : "codex";
+  const found: string[] = [];
+  const override = env.CODEX_CLI_BIN;
+  if (override && p.isAbsolute(override)) pushUnique(found, override);
+
+  const folders = (env.PATH ?? "")
+    .split(platform === "win32" ? ";" : p.delimiter)
+    .filter((dir) => dir && p.isAbsolute(dir));
+  const search = [
+    ...folders,
+    ...commonBins(p, platform, env, home),
+    ...nvmBins(p, home, list, exists),
+  ];
+
+  for (const dir of search) {
+    for (const root of moduleRoots(p, dir)) {
+      for (const file of vendorFiles(p, root, platform, arch)) pushUnique(found, file);
+    }
+  }
+  for (const dir of search) pushUnique(found, p.join(dir, exe));
+  return found;
+}
+
+function usable(file: string, ctx: DiscoveryContext) {
+  const exists = ctx.exists ?? existsSync;
+  if (!exists(file)) return false;
+  if (ctx.exists) return true;
+  try {
+    if (!statSync(file).isFile()) return false;
+    if ((ctx.platform ?? process.platform) !== "win32") accessSync(file, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function executable(ctx: DiscoveryContext = {}) {
+  return candidates(ctx).find((file) => usable(file, ctx));
+}
+
+export function available(ctx: DiscoveryContext = {}) {
+  return Boolean(executable(ctx));
+}
+
+export function connect(cwd: string, bin = executable()): CodexClient {
+  if (!bin || !path.isAbsolute(bin)) throw Error("未找到 Codex");
   const proc = spawn(
     bin,
     [
@@ -64,7 +228,7 @@ export function connect(cwd: string): CodexClient {
       "-c",
       "mcp_servers={}",
     ],
-    { cwd, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] },
+    { cwd, windowsHide: true, shell: false, stdio: ["pipe", "pipe", "ignore"] },
   );
   let seq = 0,
     active: ActiveTurn | null = null,

@@ -69,12 +69,13 @@ export class Interview {
     this.ai = ai;
     this.context = new AudioContext({ sampleRate: 16000 });
     const ctx = this.context;
-    const [prompt, , , face] = await Promise.all([
+    const [prompt, prepared, , face] = await Promise.all([
       api.speak(openingQuestion),
       api.prepare(ai),
       ctx.audioWorklet.addModule("/pcm.js"),
       getLandmarker(),
     ]);
+    this.ai = Boolean(ai && prepared);
     this.face = face;
     const mix = ctx.createMediaStreamDestination();
     const mic = ctx.createMediaStreamSource(this.stream!);

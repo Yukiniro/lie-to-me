@@ -1,4 +1,4 @@
-import type { CSSProperties, Dispatch, RefObject, SetStateAction } from "react";
+import type { CSSProperties, RefObject } from "react";
 import {
   Pause,
   Play,
@@ -86,6 +86,7 @@ export function Session({
   ui,
   ai,
   setAi,
+  codexFallback,
   preview,
   start,
   videoRef,
@@ -95,7 +96,8 @@ export function Session({
 }: {
   ui: UiState;
   ai: boolean;
-  setAi: Dispatch<SetStateAction<boolean>>;
+  setAi: (enabled: boolean) => void;
+  codexFallback: boolean;
   preview: () => void;
   start: () => void;
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -178,9 +180,11 @@ export function Session({
               {status ||
                 (mode === "home"
                   ? "摄像头与麦克风仅用于访谈，预览时不录制。"
-                  : ai
+                  : ai && !codexFallback
                     ? "录像保存在本机。转写与面部动作摘要将交给 Codex，可能联网。"
-                    : "音视频和转写保存在本机，使用本机题库追问。")}
+                    : ai && codexFallback
+                      ? "未找到 Codex，当前使用本机题库。"
+                      : "音视频和转写保存在本机，使用本机题库追问。")}
             </small>
           </div>
         )}

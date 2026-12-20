@@ -28,6 +28,7 @@ function Brand() {
 export function App() {
   const [ui, setUi] = useState(initial);
   const [ai, setAi] = useState(false);
+  const [codexFallback, setCodexFallback] = useState(false);
   const [list, setList] = useState<Recording[]>([]);
   const video = useRef<HTMLVideoElement | null>(null);
   const wave = useRef<HTMLCanvasElement | null>(null);
@@ -46,7 +47,21 @@ export function App() {
     await api!.disconnect();
 
     setUi(initial);
+    setCodexFallback(false);
     api?.history().then(setList);
+  }
+  async function chooseAi(enabled: boolean) {
+    setAi(enabled);
+    if (!enabled) {
+      setCodexFallback(false);
+      await api?.prepare(false);
+      return;
+    }
+    try {
+      setCodexFallback(!(await api!.prepare(true)));
+    } catch {
+      setCodexFallback(true);
+    }
   }
   async function preview() {
     if (!api) return patch({ status: "请在 Lie to Me 桌面应用中开启摄像头" });
@@ -139,7 +154,8 @@ export function App() {
         <Session
           ui={ui}
           ai={ai}
-          setAi={setAi}
+          setAi={chooseAi}
+          codexFallback={codexFallback}
           preview={preview}
           start={start}
           videoRef={video}
