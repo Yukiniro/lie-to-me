@@ -16,8 +16,8 @@ const session = await readFile(new URL("../src/Session.tsx", import.meta.url), "
 const review = await readFile(new URL("../src/Review.tsx", import.meta.url), "utf8");
 const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
 const environment = await readFile(new URL("../tests/environment.cjs", import.meta.url), "utf8");
-const main = await readFile(new URL("../desktop/main.cjs", import.meta.url), "utf8");
-const recordings = await readFile(new URL("../desktop/recordings.cjs", import.meta.url), "utf8");
+const main = await readFile(new URL("../desktop/main.ts", import.meta.url), "utf8");
+const recordings = await readFile(new URL("../desktop/recordings.ts", import.meta.url), "utf8");
 
 const fonts = [
   "Microsoft YaHei UI",
