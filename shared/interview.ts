@@ -85,7 +85,7 @@ export interface SampleResult {
 
 export interface InterviewInvokeMap {
   cancel: { args: []; result: void };
-  prepare: { args: [enabled: boolean]; result: void };
+  prepare: { args: [enabled: boolean]; result: boolean };
   speak: { args: [text: string]; result: Uint8Array };
   samples: { args: [samples: Float32Array]; result: SampleResult };
   flush: { args: []; result: string };
