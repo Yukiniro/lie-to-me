@@ -1,9 +1,13 @@
-const path = require("node:path");
-const { promisify } = require("node:util");
-const run = promisify(require("node:child_process").execFile);
-const { Vad, OfflineRecognizer } = require("sherpa-onnx-node");
-const model = (file) => path.join(__dirname, "..", "models", file);
-async function say(text) {
+import path from "node:path";
+import { promisify } from "node:util";
+import { execFile } from "node:child_process";
+import { Vad, OfflineRecognizer } from "sherpa-onnx-node";
+import type { SampleResult } from "../shared/interview";
+
+const run = promisify(execFile);
+const model = (file: string) => path.join(__dirname, "..", "models", file);
+
+export async function say(text: string) {
   const data = Buffer.from(text.slice(0, 120)).toString("base64");
   const ps = [
     "$ErrorActionPreference='Stop'",
@@ -19,7 +23,7 @@ async function say(text) {
     "[Console]::Write([Convert]::ToBase64String($m.ToArray()))",
   ].join(";");
   const { stdout } = await run(
-    path.join(process.env.SystemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe"),
+    path.join(process.env.SystemRoot as string, "System32/WindowsPowerShell/v1.0/powershell.exe"),
     [
       "-NoProfile",
       "-NonInteractive",
@@ -30,7 +34,13 @@ async function say(text) {
   );
   return Buffer.from(stdout, "base64");
 }
-async function voice() {
+
+export interface VoiceEngine {
+  finish(): Promise<string>;
+  input(samples: Float32Array): Promise<SampleResult>;
+}
+
+export async function voice(): Promise<VoiceEngine> {
   const vad = new Vad(
     {
       sileroVad: {
@@ -60,7 +70,7 @@ async function voice() {
       provider: "cpu",
     },
   });
-  let pending = [],
+  let pending: Promise<string>[] = [],
     speaking = false;
   function decode() {
     const samples = vad.front(false).samples;
@@ -86,7 +96,7 @@ async function voice() {
   }
   return {
     finish,
-    async input(samples) {
+    async input(samples: Float32Array) {
       vad.acceptWaveform(samples);
       const onset = vad.isDetected() && !speaking;
       if (onset) speaking = true;
@@ -97,4 +107,3 @@ async function voice() {
     },
   };
 }
-module.exports = { voice, say };
