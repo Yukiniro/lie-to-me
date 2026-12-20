@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24",
+    "npm": ">=11"
+  },
   "scripts": {
     "dev": "vite",
     "start": "npm run build:desktop && electron .",
@@ -14,15 +18,17 @@
     "lint": "oxlint --deny-warnings .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.desktop.json",
     "check": "npm run format:check && npm run lint && npm run typecheck",
+    "check:model": "node scripts/check-model.mjs",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "test:desktop": "npm run build:desktop && node --test tests/desktop.test.mjs tests/codex.test.mjs",
     "test:codex": "npm run build:desktop && node --test tests/codex.test.mjs",
     "test:integration": "npm run build:desktop && node --test tests/*.test.js",
+    "test:packaging": "node --test tests/packaging.test.mjs",
     "test:e2e": "npm run build:desktop && electron . --integration",
-    "test": "npm run build && npm run test:sites && npm run test:desktop && npm run test:integration && npm run test:e2e",
+    "test": "npm run build && npm run test:sites && npm run test:desktop && npm run test:integration && npm run test:packaging && npm run test:e2e",
     "verify": "npm run check && npm test",
-    "package": "npm run build && node scripts/package.mjs",
-    "package:source": "node scripts/source.mjs"
+    "package": "node scripts/check-model.mjs && npm run build && node scripts/package.mjs",
+    "package:source": "node scripts/check-model.mjs && node scripts/source.mjs"
   },
   "dependencies": {
     "@fix-webm-duration/fix": "^1.0.1",
