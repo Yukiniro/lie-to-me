@@ -1,6 +1,6 @@
 # 验证流程
 
-在 Windows x64 项目根目录执行 `npm ci` 和 `npm run verify`。系统需要可供 Windows PowerShell 调用的 zh-CN 语音。默认测试使用本机题库。首次运行若本机未缓存 Electron，测试将下载对应版本的程序。
+在项目根目录执行 `npm ci` 和 `npm run verify`。Windows 需要可供 PowerShell 调用的 zh-CN 语音，macOS 需要已启用的中文系统语音，Linux 需要 `espeak-ng` 及其中文语音。本地识别模型须通过 `git lfs pull` 拉取完整的 `models/model.int8.onnx`。默认测试使用本机题库。首次运行若本机未缓存 Electron，测试将下载对应版本的程序。
 
 | 顺序 | 命令                       | 检查内容                                                       |
 | ---- | -------------------------- | -------------------------------------------------------------- |
@@ -9,7 +9,7 @@
 | 3    | `npm run typecheck`        | TypeScript 严格模式检查前端、共享契约与桌面端源码              |
 | 4    | `npm run build`            | 编译桌面端 CommonJS 产物，并生成前端资源、Sites 服务入口和配置 |
 | 5    | `npm run test:sites`       | 检查 Sites 请求处理                                            |
-| 6    | `npm run test:desktop`     | 检查自定义协议路径校验、录像编号校验与共享 IPC 契约            |
+| 6    | `npm run test:desktop`     | 检查自定义协议、录像编号、共享 IPC 契约与跨平台语音自检        |
 | 7    | `npm run test:integration` | 检查阶段边界、缺失数据、追问去重、分块写入和重新读取           |
 | 8    | `npm run test:e2e`         | 在隐藏的 Electron 窗口运行语音访谈与回放                       |
 

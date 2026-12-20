@@ -301,6 +301,11 @@ small {
   text-align: center;
   padding: 0 18px;
 }
+.setup small {
+  display: inline-block;
+  max-width: min(42em, 92vw);
+  white-space: pre-line;
+}
 .review,
 .archive {
   padding: 12vh 5vw 32px;

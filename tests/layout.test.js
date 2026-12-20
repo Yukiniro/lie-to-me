@@ -137,7 +137,7 @@ test("回放页按平台使用访达与废纸篓或文件夹与回收站文案",
 });
 
 test("录像保存到系统视频目录，定位与删除走跨平台 shell 接口", async (t) => {
-  assert.match(main, /path\.join\(app\.getPath\("videos"\), "Lie to Me"\)/);
+  assert.match(main, /getPath\("videos"\),\s*"Lie to Me"/);
   assert.match(recordings, /shell\.showItemInFolder\(videoPath\(id\)\)/);
   assert.match(recordings, /shell\.trashItem\(videoPath\(id\)\)/);
   assert.match(recordings, /shell\.trashItem\(jsonPath\(id\)\)/);

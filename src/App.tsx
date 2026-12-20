@@ -4,6 +4,7 @@ import { Interview } from "./interview";
 import { Session, drawWave } from "./Session";
 import { Review } from "./Review";
 import { stamp, formatDate } from "./presentation";
+import type { ReadinessResult } from "../shared/interview";
 import type { Recording, UiState } from "./types";
 import "./interview-bridge";
 
@@ -25,6 +26,20 @@ function Brand() {
   );
 }
 
+function readinessStatus(result: ReadinessResult) {
+  return result.issues.map((issue) => issue.message).join("\n");
+}
+
+function startFailureStatus(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  if (message.includes("Codex")) return "未找到 Codex，请关闭追问开关后重试";
+  const markers = ["系统中文语音不可用", "本地语音识别模型不可用"]
+    .map((marker) => message.indexOf(marker))
+    .filter((index) => index >= 0);
+  if (markers.length) return message.slice(Math.min(...markers));
+  return "启动失败，请检查中文语音包和本地模型";
+}
+
 export function App() {
   const [ui, setUi] = useState(initial);
   const [ai, setAi] = useState(false);
@@ -36,6 +51,12 @@ export function App() {
 
   useEffect(() => {
     api?.history().then(setList);
+    api
+      ?.ready()
+      .then((result) => {
+        if (!result.ok) patch({ status: readinessStatus(result) });
+      })
+      .catch(() => {});
     const end = () => sessionRef.current?.stop();
     window.addEventListener("end-interview", end);
     return () => window.removeEventListener("end-interview", end);
@@ -47,6 +68,12 @@ export function App() {
 
     setUi(initial);
     api?.history().then(setList);
+    api
+      ?.ready()
+      .then((result) => {
+        if (!result.ok) patch({ status: readinessStatus(result) });
+      })
+      .catch(() => {});
   }
   async function preview() {
     if (!api) return patch({ status: "请在 Lie to Me 桌面应用中开启摄像头" });
@@ -62,7 +89,12 @@ export function App() {
     sessionRef.current = session;
     try {
       await session.preview();
-      patch({ mode: "preview", question: "我们可以开始了吗？" });
+      const readiness = await api.ready();
+      patch({
+        mode: "preview",
+        question: "我们可以开始了吗？",
+        status: readiness.ok ? "" : readinessStatus(readiness),
+      });
     } catch (e) {
       session.release();
       setUi({
@@ -77,14 +109,16 @@ export function App() {
   async function start() {
     patch({ mode: "loading", status: "" });
     try {
+      const readiness = await api!.ready();
+      if (!readiness.ok) {
+        patch({ mode: "preview", status: readinessStatus(readiness) });
+        return;
+      }
       await sessionRef.current!.start(ai);
     } catch (e) {
       console.error(e);
-      const status = (e as { message: string }).message.includes("Codex")
-        ? "未找到 Codex，请关闭追问开关后重试"
-        : "启动失败，请检查中文语音包和本地模型";
       await home();
-      patch({ status });
+      patch({ status: startFailureStatus(e) });
     }
   }
 
