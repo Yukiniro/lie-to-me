@@ -1,21 +1,33 @@
-const { app, BrowserWindow, ipcMain, protocol, net, shell, session, dialog } = require("electron");
-const fs = require("node:fs/promises");
-const path = require("node:path");
-const { pathToFileURL } = require("node:url");
-const { say, voice } = require("./speech.cjs");
-const { createRecordings } = require("./recordings.cjs");
-const codex = require("./codex.cjs");
+import { app, BrowserWindow, ipcMain, protocol, net, shell, session, dialog } from "electron";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { createRequire } from "node:module";
+import { say, voice, type VoiceEngine } from "./speech";
+import { createRecordings } from "./recordings";
+import * as codex from "./codex";
+import type { CodexClient } from "./codex";
+import { interviewOrigin, resolveInterviewTarget } from "./protocol";
+import {
+  INTERVIEW_END_CHANNEL,
+  type Brief,
+  type FinishRecording,
+  type InterviewHandler,
+  type InterviewMethod,
+} from "../shared/interview";
+
+const load = createRequire(__filename);
 const test = !app.isPackaged && process.argv.includes("--integration");
 const root = path.join(__dirname, "../dist/client");
 const storage = test
   ? path.resolve("tests/runtime/recordings")
   : path.join(app.getPath("videos"), "Lie to Me");
 const recordings = createRecordings(storage, shell);
-let win,
-  recognizer,
-  client,
+let win: BrowserWindow | undefined,
+  recognizer: VoiceEngine | undefined,
+  client: CodexClient | null = null,
   assistant = false;
-const origin = "interview://local/";
+
 protocol.registerSchemesAsPrivileged([
   {
     scheme: "interview",
@@ -28,34 +40,35 @@ protocol.registerSchemesAsPrivileged([
     },
   },
 ]);
-if (test) require("../tests/environment.cjs").setup(app);
-async function serve(req) {
-  const url = new URL(req.url);
-  const file = decodeURIComponent(url.pathname.slice(1)) || "index.html";
-  const clip = /^recordings\/(\d{13})\.webm$/.exec(file);
-  const local = path.resolve(root, file);
-  if (url.host !== "local" || (!clip && !local.startsWith(root + path.sep)))
-    return new Response("", { status: 403 });
-  const target = clip ? recordings.videoPath(clip[1]) : local;
+if (test) load("../tests/environment.cjs").setup(app);
+
+async function serve(req: Request) {
+  const resolved = resolveInterviewTarget(req.url, root);
+  if (!resolved.allowed) return new Response("", { status: 403 });
+  const target = resolved.kind === "recording" ? recordings.videoPath(resolved.id) : resolved.file;
   return net.fetch(pathToFileURL(target).href, { headers: req.headers });
 }
-function bind(name, fn) {
+
+function bind<M extends InterviewMethod>(name: M, fn: InterviewHandler<M>) {
   ipcMain.handle(name, ({ senderFrame }, ...args) => {
-    if (senderFrame !== win.webContents.mainFrame || !senderFrame.url.startsWith(origin))
+    if (senderFrame !== win!.webContents.mainFrame || !senderFrame.url.startsWith(interviewOrigin))
       throw Error("拒绝请求");
-    return fn(...args);
+    return fn(...(args as Parameters<InterviewHandler<M>>));
   });
 }
+
 function disconnect() {
   client?.close();
   client = null;
   assistant = false;
 }
+
 async function connect() {
   const cwd = path.join(app.getPath("userData"), "interview");
   await fs.mkdir(cwd, { recursive: true });
   return codex.connect(cwd);
 }
+
 bind("prepare", async (enabled) => {
   disconnect();
   assistant = enabled === true;
@@ -64,10 +77,10 @@ bind("prepare", async (enabled) => {
   await recognizer.finish();
 });
 bind("speak", say);
-bind("samples", (samples) => recognizer.input(samples));
-bind("flush", () => recognizer.finish());
+bind("samples", (samples) => recognizer!.input(samples));
+bind("flush", () => recognizer!.finish());
 bind("disconnect", disconnect);
-bind("ask", async (records, review) => {
+bind("ask", async (records: Brief[], review: boolean) => {
   if (!assistant) throw Error("未启用 Codex");
   client ??= await connect();
   const current = client;
@@ -90,15 +103,16 @@ bind("cancel", () => {
 });
 bind("begin", recordings.begin);
 bind("write", recordings.write);
-bind("finish", recordings.finish);
+bind("finish", (data: FinishRecording) => recordings.finish(data));
 bind("history", recordings.history);
 bind("reveal", recordings.reveal);
 bind("remove", recordings.remove);
 bind("summary", recordings.summary);
+
 app.whenReady().then(async () => {
   protocol.handle("interview", serve);
   session.defaultSession.setPermissionRequestHandler((wc, type, answer) =>
-    answer(wc === win?.webContents && wc.getURL().startsWith(origin) && type === "media"),
+    answer(wc === win?.webContents && wc.getURL().startsWith(interviewOrigin) && type === "media"),
   );
   session.defaultSession.setPermissionCheckHandler(
     (wc, type) => wc === win?.webContents && type === "media",
@@ -132,17 +146,17 @@ app.whenReady().then(async () => {
     if (!recordings.isRecording() || test) return;
     e.preventDefault();
     if (
-      dialog.showMessageBoxSync(win, {
+      dialog.showMessageBoxSync(win!, {
         type: "question",
         buttons: ["继续访谈", "结束并保存"],
         message: "访谈正在录制",
         cancelId: 0,
       }) === 1
     )
-      win.webContents.send("end");
+      win!.webContents.send(INTERVIEW_END_CHANNEL);
   });
-  if (test) require("../tests/environment.cjs").run(win, app);
-  await win.loadURL(origin);
+  if (test) load("../tests/environment.cjs").run(win, app);
+  await win.loadURL(interviewOrigin);
 });
 app.on("window-all-closed", () => {
   disconnect();
