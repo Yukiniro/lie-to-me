@@ -1,6 +1,8 @@
 # 验证流程
 
-在 Windows x64 项目根目录执行 `npm ci` 和 `npm run verify`。系统需要可供 Windows PowerShell 调用的 zh-CN 语音。默认测试使用本机题库。首次运行若本机未缓存 Electron，测试将下载对应版本的程序。
+在项目根目录执行 `npm ci` 和 `npm run verify`。验证环境为 Node.js 24 和 npm 11。Windows 需要可供 PowerShell 调用的 zh-CN 语音；macOS 使用系统中文语音；Linux 需要 `espeak-ng` 中文语音。默认测试使用本机题库。首次运行若本机未缓存 Electron，测试将下载对应版本的程序。打包前执行 `npm run check:model`，确认已通过 `git lfs pull` 取得完整的 `models/model.int8.onnx`。
+
+GitHub Actions 在拉取请求和 `main` 推送时运行 Linux 快速检查（格式、Lint、类型、构建、Sites / 桌面 / 集成 / 打包测试）。Windows 与 macOS 的完整打包和端到端验证通过手动触发 `workflow_dispatch` 执行，不会自动发版。
 
 | 顺序 | 命令                       | 检查内容                                                              |
 | ---- | -------------------------- | --------------------------------------------------------------------- |
@@ -11,9 +13,10 @@
 | 5    | `npm run test:sites`       | 检查 Sites 请求处理                                                   |
 | 6    | `npm run test:desktop`     | 检查自定义协议路径校验、录像编号校验、共享 IPC 契约与 Codex 发现/回退 |
 | 7    | `npm run test:integration` | 检查阶段边界、缺失数据、追问去重、分块写入和重新读取                  |
-| 8    | `npm run test:e2e`         | 在隐藏的 Electron 窗口运行语音访谈与回放                              |
+| 8    | `npm run test:packaging`   | 检查 LFS 模型拦截、版本号来源和跨平台源码 zip                         |
+| 9    | `npm run test:e2e`         | 在隐藏的 Electron 窗口运行语音访谈与回放                              |
 
-`npm run check` 执行前三步，`npm test` 执行后五步。格式配置见 [.oxfmtrc.json](../.oxfmtrc.json)，规则与运行环境见 [.oxlintrc.json](../.oxlintrc.json)。格式化跳过固定的 Sites 文件。两项检查都排除依赖、模型、第三方 WASM、构建产物和测试运行数据。
+`npm run check` 执行前三步，`npm test` 执行后六步。格式配置见 [.oxfmtrc.json](../.oxfmtrc.json)，规则与运行环境见 [.oxlintrc.json](../.oxlintrc.json)。格式化跳过固定的 Sites 文件。两项检查都排除依赖、模型、第三方 WASM、构建产物和测试运行数据。
 
 ## 端到端测试
 

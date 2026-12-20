@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      lfs:
+        description: 拉取 Git LFS 语音模型后再做完整打包与端到端验证
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux fast checks
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: npm run test:sites
+      - run: npm run test:desktop
+      - run: npm run test:integration
+      - run: npm run test:packaging
+
+  platforms:
+    name: ${{ matrix.os }} full verification
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: ${{ inputs.lfs }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb espeak-ng espeak-ng-data \
+            libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+            libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+            libgbm1 libasound2t64 libpango-1.0-0 libcairo2
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: npm run test:sites
+      - run: npm run test:desktop
+      - run: npm run test:integration
+      - run: npm run test:packaging
+      - name: Check voice model integrity
+        if: inputs.lfs
+        run: npm run check:model
+      - name: Package portable app
+        if: inputs.lfs
+        run: npm run package
+      - name: Package source archive
+        if: inputs.lfs
+        run: npm run package:source
+      - name: End-to-end interview and playback
+        if: inputs.lfs
+        shell: bash
+        run: |
+          mkdir -p tests/runtime
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a npm run test:e2e
+          else
+            npm run test:e2e
+          fi
+      - name: Upload logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-${{ matrix.os }}
+          if-no-files-found: ignore
+          path: |
+            tests/runtime/**
+            release/*.zip
