@@ -31,7 +31,7 @@ npm start
 ## 开发
 
 - `npm run format` 用 Oxfmt 整理格式。
-- `npm run check` 只检查格式和代码，Oxlint 警告也会导致失败。
+- `npm run check` 检查格式、代码和 TypeScript 类型，Oxlint 警告也会导致失败。
 - `npm run verify` 执行静态检查、构建和全部默认测试。
 - `npm run package` 生成 `release/Lie to Me/Lie to Me.exe` 及配套文件。
 - `npm run package:source` 生成 `release/Lie-to-Me-source.zip`，包含本机模型和测试输入。

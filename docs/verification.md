@@ -6,12 +6,13 @@
 | ---- | -------------------------- | -------------------------------------------------------- |
 | 1    | `npm run format:check`     | Oxfmt 检查格式，不改文件                                 |
 | 2    | `npm run lint`             | Oxlint 检查未定义变量、模块循环依赖和 React Hooks 等问题 |
-| 3    | `npm run build`            | 生成前端资源、Sites 服务入口和配置                       |
-| 4    | `npm run test:sites`       | 检查 Sites 请求处理                                      |
-| 5    | `npm run test:integration` | 检查阶段边界、缺失数据、追问去重、分块写入和重新读取     |
-| 6    | `npm run test:e2e`         | 在隐藏的 Electron 窗口运行语音访谈与回放                 |
+| 3    | `npm run typecheck`        | TypeScript 严格模式检查前端源码                          |
+| 4    | `npm run build`            | 生成前端资源、Sites 服务入口和配置                       |
+| 5    | `npm run test:sites`       | 检查 Sites 请求处理                                      |
+| 6    | `npm run test:integration` | 检查阶段边界、缺失数据、追问去重、分块写入和重新读取     |
+| 7    | `npm run test:e2e`         | 在隐藏的 Electron 窗口运行语音访谈与回放                 |
 
-`npm run check` 执行前两步，`npm test` 执行后四步。格式配置见 [.oxfmtrc.json](../.oxfmtrc.json)，规则与运行环境见 [.oxlintrc.json](../.oxlintrc.json)。格式化跳过固定的 Sites 文件。两项检查都排除依赖、模型、第三方 WASM、构建产物和测试运行数据。
+`npm run check` 执行前三步，`npm test` 执行后四步。格式配置见 [.oxfmtrc.json](../.oxfmtrc.json)，规则与运行环境见 [.oxlintrc.json](../.oxlintrc.json)。格式化跳过固定的 Sites 文件。两项检查都排除依赖、模型、第三方 WASM、构建产物和测试运行数据。
 
 ## 端到端测试
 

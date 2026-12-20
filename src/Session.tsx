@@ -1,3 +1,4 @@
+import type { CSSProperties, Dispatch, RefObject, SetStateAction } from "react";
 import {
   Pause,
   Play,
@@ -10,10 +11,12 @@ import {
   UserFocus,
   SpinnerGap,
 } from "@phosphor-icons/react";
-import { Icon, stamp } from "./presentation.jsx";
-export function drawWave(canvas, buffer) {
+import { Icon, stamp } from "./presentation";
+import type { InterviewPhase, UiState } from "./types";
+
+export function drawWave(canvas: HTMLCanvasElement | null, buffer: number[]) {
   if (!canvas) return;
-  const c = canvas.getContext("2d");
+  const c = canvas.getContext("2d")!;
   c.clearRect(0, 0, 600, 128);
   c.strokeStyle = "#119ffa";
   c.lineCap = "round";
@@ -27,13 +30,14 @@ export function drawWave(canvas, buffer) {
   }
 }
 
-function Question({ value }) {
+function Question({ value }: { value: string }) {
   const term =
     value.match(/装睡|印象|消息|细节|什么|后来|最近|心里|是谁|开始|准备好/)?.[0] ||
     value.slice(-3, -1);
   const at = value.indexOf(term);
+  const style: CSSProperties & { "--len": number } = { "--len": Math.max(13, value.length) };
   return (
-    <h1 key={value} style={{ "--len": Math.max(13, value.length) }}>
+    <h1 key={value} style={style}>
       {value.slice(0, at)}
       <u>{term}</u>
       {value.slice(at + term.length)}
@@ -41,7 +45,15 @@ function Question({ value }) {
   );
 }
 
-function AudioStatus({ paused, phase, waveRef }) {
+function AudioStatus({
+  paused,
+  phase,
+  waveRef,
+}: {
+  paused?: boolean;
+  phase: InterviewPhase;
+  waveRef: RefObject<HTMLCanvasElement | null>;
+}) {
   if (paused)
     return (
       <>
@@ -70,7 +82,27 @@ function AudioStatus({ paused, phase, waveRef }) {
     </>
   );
 }
-export function Session({ ui, ai, setAi, preview, start, videoRef, waveRef, onPause, onStop }) {
+export function Session({
+  ui,
+  ai,
+  setAi,
+  preview,
+  start,
+  videoRef,
+  waveRef,
+  onPause,
+  onStop,
+}: {
+  ui: UiState;
+  ai: boolean;
+  setAi: Dispatch<SetStateAction<boolean>>;
+  preview: () => void;
+  start: () => void;
+  videoRef: RefObject<HTMLVideoElement | null>;
+  waveRef: RefObject<HTMLCanvasElement | null>;
+  onPause: () => void;
+  onStop: () => void;
+}) {
   const { mode, phase, paused, ms, question, status } = ui;
   const live = mode === "live";
   const busy = mode === "saving" || mode === "loading";

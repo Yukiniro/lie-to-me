@@ -4,8 +4,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRecordings } from "../desktop/recordings.cjs";
-import { nextQuestion, openingQuestion } from "../src/questions.js";
-import { brief } from "../src/turn.js";
+import { nextQuestion, openingQuestion } from "../src/questions.ts";
+import { brief } from "../src/turn.ts";
 
 const turn = {
   q: openingQuestion,

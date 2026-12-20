@@ -1,11 +1,14 @@
 import { useEffect, useState, useRef } from "react";
 import { Play, ArrowLeft, ClockCounterClockwise } from "@phosphor-icons/react";
-import { Interview } from "./interview.js";
-import { Session, drawWave } from "./Session.jsx";
-import { Review } from "./Review.jsx";
-import { stamp, formatDate } from "./presentation.jsx";
+import { Interview } from "./interview";
+import { Session, drawWave } from "./Session";
+import { Review } from "./Review";
+import { stamp, formatDate } from "./presentation";
+import type { Recording, UiState } from "./types";
+import "./interview-bridge";
+
 const api = window.interview;
-const initial = {
+const initial: UiState = {
   mode: "home",
   question: "准备好聊聊了吗？",
   phase: "ready",
@@ -25,11 +28,11 @@ function Brand() {
 export function App() {
   const [ui, setUi] = useState(initial);
   const [ai, setAi] = useState(false);
-  const [list, setList] = useState([]);
-  const video = useRef();
-  const wave = useRef();
-  const sessionRef = useRef();
-  const patch = (s) => setUi((prev) => ({ ...prev, ...s }));
+  const [list, setList] = useState<Recording[]>([]);
+  const video = useRef<HTMLVideoElement | null>(null);
+  const wave = useRef<HTMLCanvasElement | null>(null);
+  const sessionRef = useRef<Interview | null>(null);
+  const patch = (s: Partial<UiState>) => setUi((prev) => ({ ...prev, ...s }));
 
   useEffect(() => {
     api?.history().then(setList);
@@ -40,7 +43,7 @@ export function App() {
   async function home() {
     sessionRef.current?.release();
     sessionRef.current = null;
-    await api.disconnect();
+    await api!.disconnect();
 
     setUi(initial);
     api?.history().then(setList);
@@ -65,7 +68,7 @@ export function App() {
       setUi({
         ...initial,
         status:
-          e.name === "NotAllowedError"
+          (e as { name?: string }).name === "NotAllowedError"
             ? "请允许访问摄像头和麦克风，再试一次"
             : "未能打开摄像头或麦克风，请检查设备连接和占用情况",
       });
@@ -74,10 +77,10 @@ export function App() {
   async function start() {
     patch({ mode: "loading", status: "" });
     try {
-      await sessionRef.current.start(ai);
+      await sessionRef.current!.start(ai);
     } catch (e) {
       console.error(e);
-      const status = e.message.includes("Codex")
+      const status = (e as { message: string }).message.includes("Codex")
         ? "未找到 Codex，请关闭追问开关后重试"
         : "启动失败，请检查中文语音包和本地模型";
       await home();
@@ -131,7 +134,7 @@ export function App() {
           ))}
         </section>
       ) : mode === "review" ? (
-        <Review data={ui.recording} home={home} fresh={ui.fresh} />
+        <Review data={ui.recording!} home={home} fresh={ui.fresh} />
       ) : (
         <Session
           ui={ui}
@@ -141,8 +144,8 @@ export function App() {
           start={start}
           videoRef={video}
           waveRef={wave}
-          onPause={() => sessionRef.current.pause()}
-          onStop={() => sessionRef.current.stop()}
+          onPause={() => sessionRef.current!.pause()}
+          onStop={() => sessionRef.current!.stop()}
         />
       )}
     </main>
