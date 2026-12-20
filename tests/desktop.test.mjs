@@ -100,10 +100,11 @@ test("recording ids must be 13 digits and map to paired storage files", async (t
   assert.equal((await store.history()).length, 1);
 });
 
-test("shared interview contract lists 14 IPC methods and the end event", () => {
+test("shared interview contract lists IPC methods and the end event", () => {
   assert.deepEqual(INTERVIEW_METHODS, [
     "cancel",
     "prepare",
+    "ready",
     "speak",
     "samples",
     "flush",
@@ -117,7 +118,7 @@ test("shared interview contract lists 14 IPC methods and the end event", () => {
     "remove",
     "summary",
   ]);
-  assert.equal(INTERVIEW_METHODS.length, 14);
+  assert.equal(INTERVIEW_METHODS.length, 15);
   assert.equal(INTERVIEW_END_CHANNEL, "end");
   assert.equal(INTERVIEW_END_EVENT, "end-interview");
 });

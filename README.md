@@ -4,7 +4,7 @@
 
 ## 运行
 
-已打包的版本需要保留整个应用目录。Windows 双击 `Lie to Me.exe`，macOS 打开 `Lie to Me.app`，Linux 运行 `Lie to Me` 可执行文件。启用摄像头、麦克风和系统中文语音。
+已打包的版本需要保留整个应用目录。Windows 双击 `Lie to Me.exe`，macOS 打开 `Lie to Me.app`，Linux 运行 `Lie to Me` 可执行文件。启用摄像头、麦克风，以及当前系统的中文语音：Windows 使用 zh-CN 语音包，macOS 启用系统中文语音，Linux 安装 `espeak-ng`。
 
 从 GitHub 克隆时，先安装 Git LFS，在克隆后的项目根目录执行 `git lfs pull`，获取语音模型 `models/model.int8.onnx`。若该文件仍是 LFS 占位指针，打包脚本会报错并提示重新拉取。应用生成的 `Lie-to-Me-source.zip` 已包含该模型。
 

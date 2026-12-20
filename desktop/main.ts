@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
-import { say, voice, type VoiceEngine } from "./speech";
+import { inspectReadiness, say, voice, type VoiceEngine } from "./speech";
 import { createRecordings } from "./recordings";
 import * as codex from "./codex";
 import type { CodexClient } from "./codex";
@@ -14,6 +14,7 @@ import {
   type FinishRecording,
   type InterviewHandler,
   type InterviewMethod,
+  type ReadinessResult,
 } from "../shared/interview";
 
 const load = createRequire(__filename);
@@ -69,8 +70,11 @@ async function connect() {
   return codex.connect(cwd);
 }
 
+bind("ready", (): Promise<ReadinessResult> => inspectReadiness());
 bind("prepare", async (enabled) => {
   disconnect();
+  const readiness = await inspectReadiness();
+  if (!readiness.ok) throw Error(readiness.issues.map((issue) => issue.message).join(" "));
   if (enabled === true) {
     try {
       client = await connect();
@@ -84,7 +88,7 @@ bind("prepare", async (enabled) => {
   await recognizer.finish();
   return assistant;
 });
-bind("speak", say);
+bind("speak", (text) => say(text));
 bind("samples", (samples) => recognizer!.input(samples));
 bind("flush", () => recognizer!.finish());
 bind("disconnect", disconnect);

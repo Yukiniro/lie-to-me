@@ -1,10 +1,11 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { InterviewBridge, InterviewMethod } from "../shared/interview";
 
-/** Sandboxed preload cannot require local files; keep the 14 IPC names inline. */
+/** Sandboxed preload cannot require local files; keep the IPC names inline. */
 const INTERVIEW_METHODS = [
   "cancel",
   "prepare",
+  "ready",
   "speak",
   "samples",
   "flush",
