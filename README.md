@@ -8,7 +8,7 @@
 
 从 GitHub 克隆时，先安装 Git LFS，在克隆后的项目根目录执行 `git lfs pull`，获取语音模型 `models/model.int8.onnx`。若该文件仍是 LFS 占位指针，打包脚本会报错并提示重新拉取。应用生成的 `Lie-to-Me-source.zip` 已包含该模型。
 
-从源码运行时，在项目根目录执行命令。验证环境为 Node.js 24 和 npm 11。安装依赖及首次运行 Electron 时，如本机缺少缓存，需要联网下载。已打包版本包含对应平台的 Electron、原生识别库和本机模型。
+从源码运行时，在项目根目录执行命令。验证环境为 Node.js 24 和 npm 11。先确认 `node -v` 为 `v24` 开头、`npm -v` 为 `11` 开头；若系统默认版本不符，按[验证流程](docs/verification.md)切换 Node 24。`npm ci` 只安装 Electron 43 的 JS 包，二进制在首次运行或执行 `node scripts/ensure-electron.mjs` 时下载。已打包版本包含对应平台的 Electron、原生识别库和本机模型。
 
 ```powershell
 npm ci
@@ -34,6 +34,7 @@ npm start
 - `npm run check` 检查格式、代码和 TypeScript 类型，Oxlint 警告也会导致失败。
 - `npm run verify` 执行静态检查、构建和全部默认测试。
 - `npm run check:model` 校验 `models/model.int8.onnx` 不是 Git LFS 占位指针。
+- `npm run ensure:electron` 检查并在缺失时补装 Electron 43 二进制。
 - `npm run package` 按当前系统生成便携可运行包：Windows 为 `release/Lie to Me/Lie to Me.exe`，macOS 为 `release/Lie to Me.app`，Linux 为 `release/Lie to Me/Lie to Me`。
 - `npm run package:source` 生成 `release/Lie-to-Me-source.zip`，包含本机模型和测试输入。
 
