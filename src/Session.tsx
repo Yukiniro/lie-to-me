@@ -107,7 +107,7 @@ export function Session({
   const live = mode === "live";
   const busy = mode === "saving" || mode === "loading";
   const ready = mode === "home" || mode === "preview";
-  const answering = live && !paused && (phase === "waiting" || phase === "answering" || ui.manual);
+  const answering = live && !paused && phase !== "thinking";
   const [draft, setDraft] = useState("");
 
   function submit(event: FormEvent) {

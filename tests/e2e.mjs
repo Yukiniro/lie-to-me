@@ -83,6 +83,7 @@ async function main() {
     await page.waitForFunction(
       () => document.querySelector("h1")?.textContent !== "最近哪件小事让你印象很深？",
     );
+    await page.waitForSelector("[aria-label=文字回答]");
     await page.locator("[aria-label=暂停]").click();
     const pausedAt = await page.locator(".timer").innerText();
     await wait(800);
@@ -123,7 +124,17 @@ async function main() {
     const pages = browser.contexts()[0]?.pages() ?? [];
     if (pages[0]) {
       await pages[0].screenshot({ path: path.join(runtime, "error.png") }).catch(() => {});
-      await writeFile(path.join(runtime, "error.txt"), String(error) + "\n" + previewLog);
+      const state = await pages[0]
+        .evaluate(() => ({
+          mode: document.querySelector("main")?.dataset.mode,
+          phase: document.querySelector("main")?.dataset.phase,
+          text: document.body.innerText,
+        }))
+        .catch(() => ({}));
+      await writeFile(
+        path.join(runtime, "error.txt"),
+        String(error) + "\n" + JSON.stringify(state) + "\n" + previewLog,
+      );
     }
     throw error;
   } finally {

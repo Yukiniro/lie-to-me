@@ -48,6 +48,7 @@ export class Interview {
   ticker: ReturnType<typeof setInterval> | undefined;
   listener: SpeechListener | null = null;
   advancing = false;
+  deferred: (() => void) | null = null;
 
   constructor(
     video: HTMLVideoElement | null,
@@ -200,7 +201,15 @@ export class Interview {
     } catch {
       /* text prompt remains visible */
     }
-    if (this.closed || this.paused) return;
+    if (this.closed) return;
+    if (this.paused) {
+      this.deferred = () => this.beginAnswer();
+      return;
+    }
+    this.beginAnswer();
+  }
+  beginAnswer() {
+    if (this.closed || !this.turn || this.turn.heard != null) return;
     this.turn.heard = this.time();
     this.setPhase("waiting");
     this.listener?.start();
@@ -262,7 +271,10 @@ export class Interview {
       this.paused = false;
       this.recorder!.resume();
       this.context!.resume();
-      if (this.phase === "waiting" || this.phase === "answering") this.listener?.start();
+      this.deferred?.();
+      this.deferred = null;
+      if (this.phase === "asking") this.beginAnswer();
+      else if (this.phase === "waiting" || this.phase === "answering") this.listener?.start();
     } else {
       this.elapsed = this.time();
       this.paused = true;
