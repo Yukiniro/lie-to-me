@@ -4,11 +4,10 @@ import { Interview } from "./interview";
 import { Session, drawWave } from "./Session";
 import { Review } from "./Review";
 import { stamp, formatDate } from "./presentation";
-import type { ReadinessResult } from "../shared/interview";
-import type { Recording, UiState } from "./types";
-import "./interview-bridge";
+import { inspectReadiness } from "./speech";
+import { history } from "./storage";
+import type { ReadinessResult, Recording, UiState } from "./types";
 
-const api = window.interview;
 const initial: UiState = {
   mode: "home",
   question: "准备好聊聊了吗？",
@@ -32,66 +31,38 @@ function readinessStatus(result: ReadinessResult) {
 
 function startFailureStatus(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
-  if (message.includes("Codex")) return "未找到 Codex，请关闭追问开关后重试";
-  const markers = ["系统中文语音不可用", "本地语音识别模型不可用"]
-    .map((marker) => message.indexOf(marker))
-    .filter((index) => index >= 0);
-  if (markers.length) return message.slice(Math.min(...markers));
-  return "启动失败，请检查中文语音包和本地模型";
+  return message || "启动失败，请检查摄像头、麦克风和浏览器权限";
 }
 
 export function App() {
   const [ui, setUi] = useState(initial);
-  const [ai, setAi] = useState(false);
-  const [codexFallback, setCodexFallback] = useState(false);
   const [list, setList] = useState<Recording[]>([]);
   const video = useRef<HTMLVideoElement | null>(null);
   const wave = useRef<HTMLCanvasElement | null>(null);
   const sessionRef = useRef<Interview | null>(null);
   const patch = (s: Partial<UiState>) => setUi((prev) => ({ ...prev, ...s }));
 
-  useEffect(() => {
-    api?.history().then(setList);
-    api
-      ?.ready()
+  async function refreshHome() {
+    history()
+      .then(setList)
+      .catch(() => setList([]));
+    inspectReadiness()
       .then((result) => {
-        if (!result.ok) patch({ status: readinessStatus(result) });
+        if (result.issues.length) patch({ status: readinessStatus(result) });
       })
       .catch(() => {});
-    const end = () => sessionRef.current?.stop();
-    window.addEventListener("end-interview", end);
-    return () => window.removeEventListener("end-interview", end);
+  }
+
+  useEffect(() => {
+    void refreshHome();
   }, []);
   async function home() {
     sessionRef.current?.release();
     sessionRef.current = null;
-    await api!.disconnect();
-
     setUi(initial);
-    setCodexFallback(false);
-    api?.history().then(setList);
-    api
-      ?.ready()
-      .then((result) => {
-        if (!result.ok) patch({ status: readinessStatus(result) });
-      })
-      .catch(() => {});
-  }
-  async function chooseAi(enabled: boolean) {
-    setAi(enabled);
-    if (!enabled) {
-      setCodexFallback(false);
-      await api?.prepare(false);
-      return;
-    }
-    try {
-      setCodexFallback(!(await api!.prepare(true)));
-    } catch {
-      setCodexFallback(true);
-    }
+    await refreshHome();
   }
   async function preview() {
-    if (!api) return patch({ status: "请在 Lie to Me 桌面应用中开启摄像头" });
     patch({ mode: "loading", status: "" });
     const session = new Interview(
       video.current,
@@ -104,11 +75,11 @@ export function App() {
     sessionRef.current = session;
     try {
       await session.preview();
-      const readiness = await api.ready();
+      const readiness = await inspectReadiness();
       patch({
         mode: "preview",
         question: "我们可以开始了吗？",
-        status: readiness.ok ? "" : readinessStatus(readiness),
+        status: readiness.issues.length ? readinessStatus(readiness) : "",
       });
     } catch (e) {
       session.release();
@@ -124,12 +95,12 @@ export function App() {
   async function start() {
     patch({ mode: "loading", status: "" });
     try {
-      const readiness = await api!.ready();
+      const readiness = await inspectReadiness();
       if (!readiness.ok) {
         patch({ mode: "preview", status: readinessStatus(readiness) });
         return;
       }
-      await sessionRef.current!.start(ai);
+      await sessionRef.current!.start();
     } catch (e) {
       console.error(e);
       await home();
@@ -138,7 +109,6 @@ export function App() {
   }
 
   const { mode, phase, paused } = ui;
-  const live = mode === "live";
   return (
     <main data-mode={mode} data-phase={paused ? "paused" : phase}>
       <header>
@@ -160,9 +130,6 @@ export function App() {
             返回首页
           </button>
         ) : null}
-        {live && ui.fallback && (
-          <small title="Codex 响应超时或不可用，已切换到本机题库">本机追问</small>
-        )}
       </header>
 
       {mode === "history" ? (
@@ -183,19 +150,18 @@ export function App() {
           ))}
         </section>
       ) : mode === "review" ? (
-        <Review data={ui.recording!} home={home} fresh={ui.fresh} />
+        <Review data={ui.recording!} home={home} />
       ) : (
         <Session
           ui={ui}
-          ai={ai}
-          setAi={chooseAi}
-          codexFallback={codexFallback}
           preview={preview}
           start={start}
           videoRef={video}
           waveRef={wave}
           onPause={() => sessionRef.current!.pause()}
           onStop={() => sessionRef.current!.stop()}
+          onSubmit={(answer) => sessionRef.current!.submitAnswer(answer)}
+          onSkip={() => sessionRef.current!.skipAnswer()}
         />
       )}
     </main>

@@ -15,5 +15,9 @@ export default defineConfig({
       clientFiles: ["./src/main.tsx"],
     },
   },
+  preview: {
+    host: "0.0.0.0",
+    port: 4173,
+  },
   plugins: [react()],
 });

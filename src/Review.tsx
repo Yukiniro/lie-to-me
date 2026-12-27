@@ -1,13 +1,11 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { FolderOpen, Trash } from "@phosphor-icons/react";
+import { DownloadSimple, Trash } from "@phosphor-icons/react";
 import { fixWebmDuration } from "@fix-webm-duration/fix";
 import { brief, features, stages } from "./turn";
 import { Icon, stamp, formatDate } from "./presentation";
-import { revealActionLabel, trashConfirmText } from "./platform";
+import { download, load, remove } from "./storage";
 import type { Recording, Turn } from "./types";
-import "./interview-bridge";
 
-const api = window.interview!;
 function ActionTable({ turn, seek }: { turn: Turn; seek: (ms: number) => void }) {
   const { 阶段动作系数均值: stats, 峰值: top } = useMemo(() => brief(turn), [turn]);
   return (
@@ -51,31 +49,20 @@ function ActionTable({ turn, seek }: { turn: Turn; seek: (ms: number) => void })
     </table>
   );
 }
-export function Review({
-  data,
-  home,
-  fresh,
-}: {
-  data: Recording;
-  home: () => void;
-  fresh?: boolean;
-}) {
+export function Review({ data, home }: { data: Recording; home: () => void }) {
   const player = useRef<HTMLVideoElement | null>(null);
   const [active, setActive] = useState(0);
   const [url, setUrl] = useState("");
-  const [summary, setSummary] = useState(data.summary);
-  const [busy, setBusy] = useState(false);
-  const [remove, setRemove] = useState(false);
+  const [removeAsk, setRemoveAsk] = useState(false);
   const turn = data.turns[active];
   useEffect(() => {
     let alive = true,
       object: string | undefined;
-    const file = "/recordings/" + data.id + ".webm";
     async function open() {
       try {
-        const response = await fetch(file);
-        const blob = await response.blob();
+        const row = await load(data.id);
         if (!alive) return;
+        const blob = row.video;
         const video =
           blob.size > 350 * 1024 * 1024
             ? blob
@@ -84,7 +71,7 @@ export function Review({
         object = URL.createObjectURL(video);
         setUrl(object);
       } catch {
-        if (alive) setUrl(file);
+        if (alive) setUrl("");
       }
     }
     open();
@@ -93,18 +80,6 @@ export function Review({
       if (object) URL.revokeObjectURL(object);
     };
   }, [data.id, data.duration]);
-  async function review() {
-    setBusy(true);
-    try {
-      const result = await api.ask(data.turns.slice(-24).map(brief), true);
-      setSummary(result);
-      await api.summary(data.id, result);
-    } catch {
-      setSummary("Codex 暂时不可用，请稍后重试。");
-    } finally {
-      setBusy(false);
-    }
-  }
   function seek(at: number, i: number) {
     setActive(i);
     player.current!.currentTime = at / 1000;
@@ -118,16 +93,16 @@ export function Review({
         <small>
           {formatDate(data.id)} · {stamp(data.duration)}
         </small>
-        <Icon label={revealActionLabel()} icon={FolderOpen} action={() => api.reveal(data.id)} />
-        <Icon label="删除记录" icon={Trash} action={() => setRemove(true)} />
+        <Icon label="下载录像和记录" icon={DownloadSimple} action={() => download(data.id)} />
+        <Icon label="删除记录" icon={Trash} action={() => setRemoveAsk(true)} />
       </div>
-      {remove && (
+      {removeAsk && (
         <div className="confirm">
-          {trashConfirmText()}
-          <button onClick={() => setRemove(false)}>取消</button>
+          删除这条访谈记录？
+          <button onClick={() => setRemoveAsk(false)}>取消</button>
           <button
             onClick={async () => {
-              await api.remove(data.id);
+              await remove(data.id);
               home();
             }}
           >
@@ -177,21 +152,13 @@ export function Review({
           )}
         </div>
         <div className="turns">
-          {fresh && data.ai && turn && (
-            <button className="primary" disabled={busy} onClick={review}>
-              {busy ? "复盘中…" : data.turns.length > 24 ? "复盘最近 24 轮" : "Codex 复盘"}
-            </button>
-          )}
-          {summary && <p className="summary">{summary}</p>}
           {data.turns.map((t, i) => (
             <button
               key={i}
               className={"turn " + (active === i ? "chosen" : "")}
               onClick={() => seek(t.at, i)}
             >
-              <small>
-                {stamp(t.at)} · {t.source === "Codex" ? "Codex" : "本机"}
-              </small>
+              <small>{stamp(t.at)} · 本机</small>
               <strong>{t.q}</strong>
               <span>{t.a || "未识别到回答"}</span>
             </button>

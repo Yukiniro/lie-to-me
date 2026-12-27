@@ -13,3 +13,8 @@ declare const MediaStreamTrackProcessor: {
   prototype: MediaStreamTrackProcessor;
   new (init: MediaStreamTrackProcessorInit): MediaStreamTrackProcessor;
 };
+
+interface HTMLVideoElement {
+  requestVideoFrameCallback?(callback: (now: number, metadata: unknown) => void): number;
+  cancelVideoFrameCallback?(handle: number): void;
+}

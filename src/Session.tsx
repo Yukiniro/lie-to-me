@@ -1,4 +1,4 @@
-import type { CSSProperties, RefObject } from "react";
+import { useState, type CSSProperties, type FormEvent, type RefObject } from "react";
 import {
   Pause,
   Play,
@@ -84,31 +84,39 @@ function AudioStatus({
 }
 export function Session({
   ui,
-  ai,
-  setAi,
-  codexFallback,
   preview,
   start,
   videoRef,
   waveRef,
   onPause,
   onStop,
+  onSubmit,
+  onSkip,
 }: {
   ui: UiState;
-  ai: boolean;
-  setAi: (enabled: boolean) => void;
-  codexFallback: boolean;
   preview: () => void;
   start: () => void;
   videoRef: RefObject<HTMLVideoElement | null>;
   waveRef: RefObject<HTMLCanvasElement | null>;
   onPause: () => void;
   onStop: () => void;
+  onSubmit: (answer: string) => void;
+  onSkip: () => void;
 }) {
   const { mode, phase, paused, ms, question, status } = ui;
   const live = mode === "live";
   const busy = mode === "saving" || mode === "loading";
   const ready = mode === "home" || mode === "preview";
+  const answering = live && !paused && phase !== "thinking";
+  const [draft, setDraft] = useState("");
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const text = draft.trim() || ui.answer?.trim() || "";
+    if (text) onSubmit(text);
+    else onSkip();
+    setDraft("");
+  }
 
   return (
     <section className="session">
@@ -129,7 +137,7 @@ export function Session({
               {mode === "saving" ? "保存中" : "准备中"}
             </div>
           )}
-          {ui.answer && phase === "thinking" && !paused && (
+          {ui.answer && (phase === "thinking" || phase === "answering") && !paused && (
             <div className="transcript">{ui.answer}</div>
           )}
           {live && (
@@ -149,27 +157,39 @@ export function Session({
       </div>
       <footer>
         {live && (
-          <div className="controls">
-            <Icon
-              label={paused ? "继续" : "暂停"}
-              icon={paused ? Play : Pause}
-              kind="fill"
-              action={onPause}
-            />
-            <Icon label="结束并保存" icon={Stop} kind="fill" action={onStop} />
-            <div className="audio" aria-live="polite">
-              <AudioStatus paused={paused} phase={phase} waveRef={waveRef} />
+          <div className="live-footer">
+            <div className="controls">
+              <Icon
+                label={paused ? "继续" : "暂停"}
+                icon={paused ? Play : Pause}
+                kind="fill"
+                action={onPause}
+              />
+              <Icon label="结束并保存" icon={Stop} kind="fill" action={onStop} />
+              <div className="audio" aria-live="polite">
+                <AudioStatus paused={paused} phase={phase} waveRef={waveRef} />
+              </div>
             </div>
+            {answering && (
+              <form className="answer" onSubmit={submit}>
+                <input
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder={ui.manual ? "输入回答，或直接说出来" : "识别不准时可在这里改答案"}
+                  aria-label="文字回答"
+                />
+                <button className="primary" type="submit">
+                  下一题
+                  <ArrowRight weight="bold" />
+                </button>
+              </form>
+            )}
           </div>
         )}
         {ready && (
           <div className="setup">
             {mode === "preview" && (
               <div className="options">
-                <label>
-                  <input type="checkbox" checked={ai} onChange={(e) => setAi(e.target.checked)} />
-                  Codex 追问与复盘
-                </label>
                 <button className="primary" onClick={start}>
                   开始访谈
                   <ArrowRight weight="bold" />
@@ -180,11 +200,7 @@ export function Session({
               {status ||
                 (mode === "home"
                   ? "摄像头与麦克风仅用于访谈，预览时不录制。"
-                  : ai && !codexFallback
-                    ? "录像保存在本机。转写与面部动作摘要将交给 Codex，可能联网。"
-                    : ai && codexFallback
-                      ? "未找到 Codex，当前使用本机题库。"
-                      : "音视频和转写保存在本机，使用本机题库追问。")}
+                  : "音视频和转写保存在此浏览器，使用本机题库追问。")}
             </small>
           </div>
         )}

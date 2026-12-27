@@ -19,7 +19,12 @@ export function getLandmarker() {
   });
   return vision;
 }
-export function sampleFace(model: FaceLandmarker, frame: VideoFrame, ms: number): FaceSample {
+
+export function sampleFace(
+  model: FaceLandmarker,
+  frame: VideoFrame | HTMLVideoElement,
+  ms: number,
+): FaceSample {
   const categories = model.detectForVideo(frame, performance.now()).faceBlendshapes[0]?.categories;
   if (!categories) return [ms];
   const scores = Object.fromEntries(
