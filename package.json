@@ -9,48 +9,37 @@
   },
   "scripts": {
     "dev": "vite",
-    "start": "npm run build:desktop && electron .",
-    "build:desktop": "node scripts/build-desktop.mjs",
-    "build": "npm run build:desktop && vite build && node scripts/prepare-sites-build.mjs",
+    "build": "vite build && node scripts/prepare-sites-build.mjs",
     "preview": "vite preview",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint --deny-warnings .",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.desktop.json",
+    "typecheck": "tsc --noEmit",
     "check": "npm run format:check && npm run lint && npm run typecheck",
-    "check:model": "node scripts/check-model.mjs",
-    "ensure:electron": "node scripts/ensure-electron.mjs",
     "test:sites": "node --test tests/sites-worker.test.mjs",
-    "test:desktop": "npm run build:desktop && node --test tests/desktop.test.mjs tests/codex.test.mjs tests/speech.test.mjs tests/ensure-electron.test.mjs",
-    "test:codex": "npm run build:desktop && node --test tests/codex.test.mjs",
-    "test:integration": "npm run build:desktop && node --test tests/*.test.js",
-    "test:packaging": "node --test tests/packaging.test.mjs",
-    "test:e2e": "npm run build:desktop && electron . --integration",
-    "test": "npm run build && npm run test:sites && npm run test:desktop && npm run test:integration && npm run test:packaging && npm run test:e2e",
-    "verify": "npm run check && npm test",
-    "package": "node scripts/check-model.mjs && npm run build && node scripts/package.mjs",
-    "package:source": "node scripts/check-model.mjs && node scripts/source.mjs"
+    "test:unit": "node --test tests/interview.test.js tests/layout.test.js tests/speech.test.mjs tests/storage.test.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "test": "npm run build && npm run test:sites && npm run test:unit && npm run test:e2e",
+    "verify": "npm run check && npm test"
   },
   "dependencies": {
     "@fix-webm-duration/fix": "^1.0.1",
     "@mediapipe/tasks-vision": "^1.4.0",
     "@phosphor-icons/react": "^2.1.10",
     "react": "19.2.0",
-    "react-dom": "19.2.0",
-    "sherpa-onnx-node": "^2.0.4"
+    "react-dom": "19.2.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "5.0.4",
-    "electron": "^43.0.0",
+    "fake-indexeddb": "^6.2.5",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
-    "rcedit": "^5.0.2",
+    "playwright": "^1.57.0",
     "typescript": "^7.1.2",
     "vite": "6.4.6"
   },
-  "productName": "Lie to Me",
-  "main": "desktop/main.cjs"
+  "productName": "Lie to Me"
 }

@@ -26,14 +26,21 @@
   },
   "overrides": [
     {
-      "files": ["src/**", "worker/**", "desktop/bridge.ts"],
+      "files": ["src/**", "worker/**"],
       "env": {
         "browser": true
       }
     },
     {
-      "files": ["desktop/**", "shared/**", "scripts/**", "tests/**", "vite.config.mjs"],
+      "files": ["scripts/**", "tests/**", "vite.config.mjs"],
       "env": {
+        "node": true
+      }
+    },
+    {
+      "files": ["tests/e2e.mjs"],
+      "env": {
+        "browser": true,
         "node": true
       }
     },
@@ -47,11 +54,9 @@
   ],
   "ignorePatterns": [
     "dist/**",
-    "desktop/*.cjs",
     "release/**",
     "tests/runtime/**",
     "public/wasm/**",
-    "models/**",
     "node_modules/**"
   ]
 }

@@ -1,11 +1,26 @@
 import type { FaceLandmarker } from "@mediapipe/tasks-vision";
 import { getLandmarker, sampleFace } from "./face";
 import { nextQuestion, openingQuestion } from "./questions";
-import { brief } from "./turn";
-import type { InterviewPhase, QuestionSource, Recording, Turn, UiState } from "./types";
-import "./interview-bridge";
+import {
+  createListener,
+  recognitionAvailable,
+  speak,
+  stopSpeaking,
+  type SpeechListener,
+} from "./speech";
+import * as store from "./storage";
+import type { InterviewPhase, Recording, Turn, UiState } from "./types";
 
-const api = window.interview!;
+const recorderTypes = [
+  "video/webm;codecs=vp8,opus",
+  "video/webm;codecs=vp9,opus",
+  "video/webm",
+  "video/mp4",
+];
+
+function pickMimeType() {
+  return recorderTypes.find((type) => MediaRecorder.isTypeSupported(type)) ?? "";
+}
 
 export class Interview {
   video: HTMLVideoElement | null;
@@ -19,21 +34,20 @@ export class Interview {
   closed = false;
   paused = false;
   buffer: number[] = [];
-  pending = new Set<Promise<void>>();
   stream: MediaStream | null = null;
   context: AudioContext | null = null;
   face: FaceLandmarker | null = null;
-  mix: MediaStreamAudioDestinationNode | null = null;
   recorder: MediaRecorder | null = null;
   reader: ReadableStreamDefaultReader<VideoFrame> | null = null;
+  frameLoop = 0;
   turn: Turn | null = null;
   id: string | undefined;
   startAt = 0;
-  ai = false;
   writeError = false;
   missing = 0;
   ticker: ReturnType<typeof setInterval> | undefined;
-  deferred: (() => unknown) | null = null;
+  listener: SpeechListener | null = null;
+  advancing = false;
 
   constructor(
     video: HTMLVideoElement | null,
@@ -65,82 +79,96 @@ export class Interview {
     for (const track of this.stream.getTracks())
       track.onended = () => (this.id ? this.stop("设备已断开") : this.release());
   }
-  async start(ai: boolean) {
-    this.ai = ai;
-    this.context = new AudioContext({ sampleRate: 16000 });
+  async start() {
+    this.context = new AudioContext();
     const ctx = this.context;
-    const [prompt, prepared, , face] = await Promise.all([
-      api.speak(openingQuestion),
-      api.prepare(ai),
-      ctx.audioWorklet.addModule("/pcm.js"),
-      getLandmarker(),
-    ]);
-    this.ai = Boolean(ai && prepared);
+    const face = await getLandmarker().catch(() => null);
     this.face = face;
-    const mix = ctx.createMediaStreamDestination();
+    await ctx.audioWorklet.addModule("/pcm.js");
     const mic = ctx.createMediaStreamSource(this.stream!);
     const tap = new AudioWorkletNode(ctx, "sampler");
-    mic.connect(mix);
     mic.connect(tap);
     tap.connect(ctx.destination);
     tap.port.onmessage = (e: MessageEvent<Float32Array>) => this.listen(e.data);
-    this.mix = mix;
     await ctx.resume();
-    const combined = new MediaStream([
-      ...this.stream!.getVideoTracks(),
-      ...mix.stream.getAudioTracks(),
-    ]);
-    this.recorder = new MediaRecorder(combined, {
-      mimeType: "video/webm;codecs=vp8,opus",
-      videoBitsPerSecond: 2400000,
-    });
+    const mimeType = pickMimeType();
+    this.recorder = mimeType
+      ? new MediaRecorder(this.stream!, { mimeType, videoBitsPerSecond: 2400000 })
+      : new MediaRecorder(this.stream!, { videoBitsPerSecond: 2400000 });
     this.recorder.ondataavailable = ({ data }) => {
       if (!data.size || this.writeError) return;
       this.queue = this.queue
-        .then(async () => api.write(await data.arrayBuffer()))
+        .then(() => store.write(data))
         .catch(() => {
           this.writeError = true;
-          this.stop("磁盘写入失败");
+          this.stop("录像写入失败");
         });
     };
     this.recorder.onerror = () => this.stop("录制中断");
-    this.id = await api.begin();
+    this.id = await store.begin();
     this.startAt = performance.now();
     try {
       this.recorder.start(1000);
     } catch (e) {
-      await api.finish({ id: this.id, turns: [], duration: 0 });
+      await store.abort();
       throw e;
     }
-    this.ticker = setInterval(() => this.notify({ ms: this.time() }), 200);
-    this.notify({ mode: "live", status: "" });
-    this.track().catch(() => {
-      if (!this.closed) this.stop("面部分析启动失败");
+    this.listener = createListener({
+      onSpeechStart: () => this.markOnset(),
+      onTranscript: (text) => {
+        if (!this.turn || this.closed) return;
+        this.turn.a = text;
+        this.notify({ answer: text });
+      },
+      onAnswer: (text) => this.submitAnswer(text),
     });
-    this.ask(openingQuestion, prompt, "local");
+    this.ticker = setInterval(() => this.notify({ ms: this.time() }), 200);
+    this.notify({
+      mode: "live",
+      status: "",
+      manual: !recognitionAvailable(),
+    });
+    this.track().catch(() => {
+      if (!this.closed) this.notify({ missing: true });
+    });
+    void this.ask(openingQuestion);
   }
   time() {
     return Math.round(this.elapsed + (this.paused ? 0 : performance.now() - this.startAt));
   }
   async track() {
     this.missing = 0;
-    const reader = new MediaStreamTrackProcessor({
-      track: this.stream!.getVideoTracks()[0],
-    }).readable.getReader();
-    this.reader = reader;
-    while (!this.closed) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      try {
-        if (!this.paused && this.turn) this.measure(value);
-      } finally {
-        value.close();
+    const track = this.stream!.getVideoTracks()[0];
+    if (typeof MediaStreamTrackProcessor === "function") {
+      const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+      this.reader = reader;
+      while (!this.closed) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        try {
+          if (!this.paused && this.turn) this.measure(value);
+        } finally {
+          value.close();
+        }
       }
+      return;
     }
+    const video = this.video;
+    if (!video?.requestVideoFrameCallback) return;
+    const loop = () => {
+      if (this.closed) return;
+      if (!this.paused && this.turn && video.readyState >= 2) this.measure(video);
+      this.frameLoop = video.requestVideoFrameCallback!(loop);
+    };
+    this.frameLoop = video.requestVideoFrameCallback(loop);
   }
-  measure(frame: VideoFrame) {
-    const sample = sampleFace(this.face!, frame, this.time());
-    this.turn!.frames.push(sample);
+  measure(frame: VideoFrame | HTMLVideoElement) {
+    if (!this.face || !this.turn) {
+      this.turn?.frames.push([this.time()]);
+      return;
+    }
+    const sample = sampleFace(this.face, frame, this.time());
+    this.turn.frames.push(sample);
     if (sample.length === 1) {
       if (++this.missing === 28) this.notify({ missing: true });
       return;
@@ -152,39 +180,30 @@ export class Interview {
     this.phase = phase;
     this.notify({ phase });
   }
-  async ask(q: string, bytes: Uint8Array | null, source: QuestionSource) {
-    try {
-      const b = bytes || (await api.speak(q));
-      if (this.closed) return;
-      const sound = await this.context!.decodeAudioData(
-        b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer,
-      );
-      if (this.closed) return;
-      if (this.paused) {
-        this.deferred = () => this.ask(q, b, source);
-        return;
-      }
-      const player = this.context!.createBufferSource();
-      player.buffer = sound;
-      player.connect(this.mix!);
-      player.connect(this.context!.destination);
-      this.turn = { at: this.time(), q, a: "", frames: [], source };
-      this.turns.push(this.turn);
-      this.notify({
-        question: q,
-        answer: "",
-        fallback: this.ai && this.turns.length > 1 && source === "local",
-      });
-      this.setPhase("asking");
-      player.onended = () => {
-        if (this.closed) return;
-        this.turn!.heard = this.time();
-        this.setPhase("waiting");
-      };
-      player.start();
-    } catch {
-      this.stop("语音播放失败");
+  markOnset() {
+    if (this.closed || this.paused || !this.turn || this.turn.heard == null) return;
+    if (!["waiting", "answering"].includes(this.phase)) return;
+    if (this.turn.onset == null) {
+      this.turn.onset = Math.max(this.turn.heard, this.time() - 280);
+      this.setPhase("answering");
     }
+  }
+  async ask(q: string) {
+    if (this.closed) return;
+    this.listener?.stop();
+    this.turn = { at: this.time(), q, a: "", frames: [], source: "local" };
+    this.turns.push(this.turn);
+    this.notify({ question: q, answer: "" });
+    this.setPhase("asking");
+    try {
+      await speak(q);
+    } catch {
+      /* text prompt remains visible */
+    }
+    if (this.closed || this.paused) return;
+    this.turn.heard = this.time();
+    this.setPhase("waiting");
+    this.listener?.start();
   }
   listen(samples: Float32Array) {
     if (this.closed || this.paused || !this.turn) return;
@@ -194,52 +213,47 @@ export class Interview {
     this.wave(this.buffer);
     if (!["waiting", "answering"].includes(this.phase) || this.time() - this.turn.heard! < 160)
       return;
-    const turn = this.turn;
-    const ms = this.time();
-    const work = api
-      .samples(samples)
-      .then((r) => {
-        if (turn !== this.turn) return;
-        if (r.onset && turn.onset == null) {
-          turn.onset = Math.max(turn.heard!, ms - 280);
-          if (!this.closed) this.setPhase("answering");
-        }
-        if (r.answer === undefined) return;
-        if (!r.answer) {
-          turn.onset = null;
-          this.setPhase("waiting");
-          return;
-        }
-        turn.a += r.answer;
-        turn.end = ms;
-        if (!this.closed && this.phase !== "thinking") void this.advance();
-      })
-      .catch(() => this.stop("语音识别失败"))
-      .finally(() => this.pending.delete(work));
-    this.pending.add(work);
+    if (level > 0.045) this.markOnset();
+  }
+  submitAnswer(text: string) {
+    if (this.closed || this.paused || !this.turn || this.advancing) return;
+    if (!["waiting", "answering", "asking"].includes(this.phase)) return;
+    const answer = text.trim();
+    if (!answer) return;
+    this.turn.a = answer;
+    this.turn.end = this.time();
+    if (this.turn.onset == null) this.turn.onset = this.turn.heard ?? this.turn.at;
+    this.notify({ answer });
+    void this.advance();
+  }
+  skipAnswer() {
+    if (this.closed || this.paused || !this.turn || this.advancing) return;
+    if (this.phase === "asking") {
+      stopSpeaking();
+      this.turn.heard = this.time();
+    }
+    this.turn.a = this.turn.a.trim();
+    this.turn.end = this.time();
+    void this.advance();
   }
   async advance() {
+    if (this.closed || this.advancing) return;
+    this.advancing = true;
+    this.listener?.stop();
     this.setPhase("thinking");
     const turn = this.turn!;
-    if (/^(结束访谈|停止访谈|结束录制)[。！!]?$/u.test(turn.a.trim())) return this.stop();
-    let question = nextQuestion(this.turns);
-    let source: QuestionSource = "local";
-    if (this.ai) {
-      this.notify({ answer: turn.a });
-      try {
-        const response = await api.ask([brief(turn)], false);
-        if (!this.turns.some((previous) => previous.q === response)) {
-          question = response;
-          source = "Codex";
-        }
-      } catch {
-        if (!this.closed) this.notify({ fallback: true });
-      }
+    if (/^(结束访谈|停止访谈|结束录制)[。！!]?$/u.test(turn.a.trim())) {
+      this.advancing = false;
+      return this.stop();
     }
+    const question = nextQuestion(this.turns);
     if (this.closed) return;
-    if (!question) return this.stop();
-    await api.flush();
-    if (!this.closed) this.ask(question, null, source);
+    if (!question) {
+      this.advancing = false;
+      return this.stop();
+    }
+    this.advancing = false;
+    if (!this.closed) void this.ask(question);
   }
   pause() {
     if (this.closed) return;
@@ -248,11 +262,12 @@ export class Interview {
       this.paused = false;
       this.recorder!.resume();
       this.context!.resume();
-      this.deferred?.();
-      this.deferred = null;
+      if (this.phase === "waiting" || this.phase === "answering") this.listener?.start();
     } else {
       this.elapsed = this.time();
       this.paused = true;
+      this.listener?.stop();
+      stopSpeaking();
       this.recorder!.pause();
       this.context!.suspend();
     }
@@ -260,42 +275,44 @@ export class Interview {
     this.notify({ paused: this.paused });
   }
   release() {
+    this.listener?.abort();
+    stopSpeaking();
     this.stream?.getTracks().forEach((track) => track.stop());
     this.reader?.cancel();
+    if (this.frameLoop && this.video?.cancelVideoFrameCallback)
+      this.video.cancelVideoFrameCallback(this.frameLoop);
     if (this.context?.state !== "closed") this.context?.close();
-    this.video!.srcObject = null;
+    if (this.video) this.video.srcObject = null;
   }
   async stop(reason = "") {
     if (this.closed || !this.id) return;
     this.closed = true;
-    if (this.ai && this.phase === "thinking") void api.cancel();
+    this.listener?.abort();
+    stopSpeaking();
     clearInterval(this.ticker);
     const duration = this.time();
     this.notify({ mode: "saving" });
     const ended = new Promise((resolve) => (this.recorder!.onstop = resolve as () => void));
-    if (this.recorder!.state !== "inactive") {
-      this.recorder!.stop();
+    if (this.recorder && this.recorder.state !== "inactive") {
+      if (this.recorder.state === "recording") this.recorder.requestData();
+      this.recorder.stop();
       await ended;
     }
     this.release();
-    await Promise.allSettled(this.pending);
     const last = this.turn;
-    if (last) {
-      if (!last.end) last.end = duration;
-      last.a += await api.flush().catch(() => "");
-    }
+    if (last && !last.end) last.end = duration;
     await this.queue;
     const data: Recording = {
       id: this.id,
       turns: this.turns,
       duration,
-      ai: this.ai,
-      reason: this.writeError ? "磁盘写入失败" : reason,
+      ai: false,
+      reason: this.writeError ? "录像写入失败" : reason,
     };
     try {
-      await api.finish(data);
+      await store.finish(data);
     } catch {
-      data.reason = "保存记录失败，请检查磁盘空间";
+      data.reason = "保存记录失败，请检查浏览器存储空间";
     }
     this.done(data);
   }

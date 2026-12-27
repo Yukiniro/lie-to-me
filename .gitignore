@@ -1,11 +1,5 @@
 node_modules/
 dist/
-desktop/*.cjs
 release/
 tests/runtime/
 *.log
-models/*
-!models/LICENSE
-!models/model.int8.onnx
-!models/tokens.txt
-!models/vad.onnx

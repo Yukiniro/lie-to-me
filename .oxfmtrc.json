@@ -3,11 +3,9 @@
   "printWidth": 100,
   "ignorePatterns": [
     "dist/**",
-    "desktop/*.cjs",
     "release/**",
     "tests/runtime/**",
     "public/wasm/**",
-    "models/**",
     "node_modules/**",
     "package-lock.json",
     ".openai/hosting.json",

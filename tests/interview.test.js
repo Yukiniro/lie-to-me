@@ -1,9 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createRecordings } from "../desktop/recordings.cjs";
 import { nextQuestion, openingQuestion } from "../src/questions.ts";
 import { brief } from "../src/turn.ts";
 
@@ -63,36 +59,4 @@ test("本机按最近的回答追问，跳过已问题目，题库用尽后结�
     turns.push({ q, a: "记不清了。" });
   }
   assert.equal(nextQuestion(turns), undefined);
-});
-
-test("分块保存后重新读取录像和复盘，忽略损坏或缺少录像的记录", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "lie-to-me-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createRecordings(dir);
-  const id = await store.begin();
-  assert.equal(store.isRecording(), true);
-  await assert.rejects(store.begin(), /正在录制/);
-  await assert.rejects(store.remove(id), /无效记录/);
-  await assert.rejects(store.finish({ id: "another" }), /编号不匹配/);
-  const bytes = await readFile("tests/input/test.y4m");
-  for (const chunk of [bytes.subarray(0, 4096), bytes.subarray(4096)]) {
-    await store.write(Uint8Array.from(chunk).buffer);
-  }
-  assert.deepEqual(await store.history(), []);
-  const data = { id, turns: [turn], duration: turn.end, ai: false };
-  await store.finish(data);
-  assert.equal(store.isRecording(), false);
-  await assert.rejects(store.write(new ArrayBuffer(1)), /无有效录像/);
-  assert.deepEqual(await readFile(store.videoPath(id)), bytes);
-  const reopened = createRecordings(dir);
-  await writeFile(join(dir, "1000000000000.json"), "{");
-  await writeFile(
-    join(dir, "1000000000001.json"),
-    JSON.stringify({ ...data, id: "1000000000001" }),
-  );
-  assert.deepEqual(await reopened.history(), [data]);
-  const summary = "第一轮回答时嘴角上扬系数增加。";
-  await reopened.summary(id, summary);
-  assert.deepEqual(await store.history(), [{ ...data, summary }]);
-  await assert.rejects(reopened.summary("../" + id, summary), /无效记录/);
 });
